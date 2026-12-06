@@ -3,6 +3,7 @@
 
 mod display;
 mod tasks;
+mod joystick;
 
 use embassy_stm32::adc::{ Adc, AdcChannel};
 use embassy_stm32::i2c::I2c;
@@ -21,6 +22,8 @@ use panic_probe as _;
 
 use embassy_executor::{self as _}; 
 use embassy_executor::Spawner;
+
+use crate::joystick::Joystick;
 
 
 #[allow(unused)]
@@ -143,20 +146,20 @@ async fn main(spawner: Spawner) {
 	// ==========================================
 	let adc_config = embassy_stm32::adc::AdcConfig {
 		averaging: Some(embassy_stm32::adc::Averaging::Samples16),
-		resolution: Some(embassy_stm32::adc::Resolution::BITS8),
+		resolution: Some(embassy_stm32::adc::Resolution::BITS8),		// TODO: 8 бит тут
 		..Default::default()
 	};
 	let adc = Adc::new_with_config(p.ADC1, adc_config);
+	
 
-    let platform_reader = joystick::Stm32JoystickAdc::new(
-        p.PA2.degrade_adc(),
-        p.PA3.degrade_adc(),
-        adc,
-        p.GPDMA1_CH4,
-		Irqs
-    );
+	let mut joy = Joystick::new(
+		adc,
+		p.PA2.degrade_adc(),	// TODO: а нужно ли зедсь degrade_adc ???
+		p.PA3.degrade_adc(),
+		p.GPDMA1_CH4
+	);
 
- 	let mut joy = joystick::Joystick::new(platform_reader);
+	
 	joy.calibrate().await;
 
 	// ==========================================
@@ -178,7 +181,7 @@ async fn main(spawner: Spawner) {
 
 		if joy_x != 0 || joy_y != 0 {
 			let radio_package = radio::RadioPackage::Coords(radio::JoystickCoords { x: joy_x, y: joy_y });
-			success = radio::send(&mut tx, radio_package, &mut radio_buffer).await;
+			success = radio::send(&mut tx, radio_package, &mut radio_buffer).await.is_ok();
 		}
 
 		let current_state = tasks::DisplayState {
