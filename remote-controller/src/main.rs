@@ -151,14 +151,12 @@ async fn main(spawner: Spawner) {
 	};
 	let adc = Adc::new_with_config(p.ADC1, adc_config);
 	
-
 	let mut joy = Joystick::new(
 		adc,
 		p.PA2.degrade_adc(),	// TODO: а нужно ли зедсь degrade_adc ???
 		p.PA3.degrade_adc(),
 		p.GPDMA1_CH4
 	);
-
 	
 	joy.calibrate().await;
 
@@ -181,7 +179,18 @@ async fn main(spawner: Spawner) {
 
 		if joy_x != 0 || joy_y != 0 {
 			let radio_package = radio::RadioPackage::Coords(radio::JoystickCoords { x: joy_x, y: joy_y });
-			success = radio::send(&mut tx, radio_package, &mut radio_buffer).await.is_ok();
+			
+			let f = radio::send(&mut tx, radio_package, &mut radio_buffer).await;
+			match f {
+				Ok(_) => {
+					success = true
+				},
+				Err(e) => {
+					defmt::info!("{}", e.as_str());
+				}
+			}
+			
+			//success = radio::send(&mut tx, radio_package, &mut radio_buffer).await.is_ok();
 		}
 
 		let current_state = tasks::DisplayState {
